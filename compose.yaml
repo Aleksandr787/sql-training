@@ -1,0 +1,15 @@
+services:
+  db:
+    build: .
+    command: ["postgres", "-c", "port=5432", "-c", "listen_addresses=*"]
+    environment:
+      POSTGRES_DB: sql_training
+      POSTGRES_USER: student
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD before starting}"
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+
+volumes:
+  pgdata:
