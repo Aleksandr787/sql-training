@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="OnlineStore.Application/OnlineStore.Application.csproj" />
+  <Project Path="OnlineStore.Domain/OnlineStore.Domain.csproj" />
+  <Project Path="OnlineStore.Infrastructure/OnlineStore.Infrastructure.csproj" />
+  <Project Path="OnlineStore.WebApi/OnlineStore.WebApi.csproj" />
+</Solution>
