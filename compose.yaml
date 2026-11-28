@@ -1,7 +1,6 @@
 services:
   db:
-    build: .
-    command: ["postgres", "-c", "port=5432", "-c", "listen_addresses=*"]
+    image: postgres:18.7-alpine3.24
     environment:
       POSTGRES_DB: sql_training
       POSTGRES_USER: student
@@ -10,6 +9,11 @@ services:
       - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql
+
+  redis:
+    image: redis:7
+    ports:
+      - "127.0.0.1:6379:6379"
 
 volumes:
   pgdata:
