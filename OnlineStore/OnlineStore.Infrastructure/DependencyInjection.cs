@@ -1,7 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using OnlineStore.Application.Orders;
+using OnlineStore.Application.Products;
 using OnlineStore.Infrastructure.Persistence;
+using OnlineStore.Infrastructure.Persistence.Repositories;
 
 namespace OnlineStore.Infrastructure;
 
@@ -15,6 +18,8 @@ public static class DependencyInjection
             ?? throw new InvalidOperationException("PostgreSQL connection string is missing.");
 
         services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IOrderRepository, OrderRepository>();
 
         return services;
     }

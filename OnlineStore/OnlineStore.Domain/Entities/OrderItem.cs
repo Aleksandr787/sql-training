@@ -6,6 +6,10 @@ public class OrderItem
     public long OrderId { get; private set; }
     public long ProductId { get; private set; }
     public int Quantity { get; private set; }
+
+    // I store UnitPrice to preserve the product price at the time of purchase.
+    // However, I didn't take the product name into account.
+    // Perhaps I should store it as well.
     public decimal UnitPrice { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 

@@ -22,7 +22,10 @@ public class Order
 
     public void AddItem(long productId, int quantity, decimal unitPrice)
     {
-        _orderItems.Add(new OrderItem(productId, quantity, unitPrice));
+        _orderItems.Add(new OrderItem(
+            productId,
+            quantity,
+            unitPrice));
     }
 
     public void RemoveItem(long orderItemId)
