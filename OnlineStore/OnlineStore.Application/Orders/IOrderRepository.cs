@@ -5,10 +5,9 @@ namespace OnlineStore.Application.Orders;
 
 public interface IOrderRepository
 {
-    Task<IReadOnlyList<OrderDto>> GetAllAsync(long? customerId, bool naive, CancellationToken ct);
+    Task<IReadOnlyList<OrderDto>> GetAllAsync(long? customerId, bool optimized, CancellationToken ct);
     Task<Order?> GetByIdAsync(long id, CancellationToken ct);
     Task<bool> CustomerExistsAsync(long id, CancellationToken ct);
-    Task<IReadOnlyDictionary<long, decimal>> GetProductPricesAsync(long[] productIds, CancellationToken ct);
     void Add(Order order);
     void Remove(Order order);
     void RemoveItems(IEnumerable<OrderItem> items);

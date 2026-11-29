@@ -19,7 +19,8 @@ public sealed class OrderRepository(AppDbContext context) : IOrderRepository
 
         if (optimized)
         {
-            // Optimized: a single SQL query loads orders and their items together.
+            // Previous Include-based implementation.
+            /*
             var loaded = await query
                 .Include(o => o.OrderItems)
                 .AsSingleQuery()
@@ -40,6 +41,30 @@ public sealed class OrderRepository(AppDbContext context) : IOrderRepository
                             i.TotalPrice))
                         .ToArray()))
                 .ToArray();
+            */
+
+            return await query
+                .Select(order => new OrderDto(
+                    order.Id,
+                    order.CustomerId,
+                    order.CreatedAt,
+                    context.OrderItems
+                        .Where(orderItem => orderItem.OrderId == order.Id)
+                        .Join(
+                            context.Products,
+                            item => item.ProductId,
+                            product => product.Id,
+                            (item, product) => new { Item = item, Product = product })
+                        .OrderBy(row => row.Item.Id)
+                        .Select(row => new OrderItemDto(
+                            row.Item.Id,
+                            row.Item.ProductId,
+                            row.Item.Quantity,
+                            row.Item.UnitPrice,
+                            row.Product.Name))
+                        .ToList()))
+                .AsSingleQuery()
+                .ToListAsync(ct);
         }
 
         // Intentionally inefficient: one order query + one item query per order (N+1).
@@ -49,21 +74,25 @@ public sealed class OrderRepository(AppDbContext context) : IOrderRepository
         {
             var items = await context.OrderItems
                 .AsNoTracking()
-                .Where(i => i.OrderId == order.Id)
-                .OrderBy(i => i.Id)
-                .Select(i => new OrderItemDto(
-                    i.Id,
-                    i.ProductId,
-                    i.Quantity,
-                    i.UnitPrice,
-                    i.Quantity * i.UnitPrice))
+                .Where(orderItem => orderItem.OrderId == order.Id)
+                .Join(
+                    context.Products,
+                    item => item.ProductId,
+                    product => product.Id,
+                    (item, product) => new { Item = item, Product = product })
+                .OrderBy(row => row.Item.Id)
+                .Select(row => new OrderItemDto(
+                    row.Item.Id,
+                    row.Item.ProductId,
+                    row.Item.Quantity,
+                    row.Item.UnitPrice,
+                    row.Product.Name))
                 .ToListAsync(ct);
 
             result.Add(new OrderDto(
                 order.Id,
                 order.CustomerId,
                 order.CreatedAt,
-                items.Sum(i => i.TotalPrice),
                 items));
         }
         return result;
@@ -79,14 +108,6 @@ public sealed class OrderRepository(AppDbContext context) : IOrderRepository
     public Task<bool> CustomerExistsAsync(long id, CancellationToken ct)
     {
         return context.Customers.AnyAsync(c => c.Id == id, ct);
-    }
-
-    public async Task<IReadOnlyDictionary<long, decimal>> GetProductPricesAsync(long[] productIds, CancellationToken ct)
-    {
-        return await context.Products
-            .AsNoTracking()
-            .Where(p => productIds.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, p => p.Price, ct);
     }
 
     public void Add(Order order)

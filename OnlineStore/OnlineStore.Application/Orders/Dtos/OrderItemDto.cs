@@ -5,5 +5,5 @@ public sealed record OrderItemDto(
     long ProductId,
     int Quantity,
     decimal UnitPrice,
-    decimal TotalPrice
+    string? ProductName = null
 );

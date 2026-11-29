@@ -1,10 +1,13 @@
 using OnlineStore.Application.Common;
 using OnlineStore.Application.Orders.Dtos;
+using OnlineStore.Application.Products;
 using OnlineStore.Domain.Entities;
 
 namespace OnlineStore.Application.Orders;
 
-public sealed class OrderService(IOrderRepository repository) : IOrderService
+public sealed class OrderService(
+    IOrderRepository orderRepository,
+    IProductRepository productRepository) : IOrderService
 {
     public Task<IReadOnlyList<OrderDto>> GetAllAsync(long? customerId, bool optimized, CancellationToken ct)
     {
@@ -13,7 +16,7 @@ public sealed class OrderService(IOrderRepository repository) : IOrderService
             throw new InvalidRequestException("CustomerId must be positive.");
         }
         
-        return repository.GetAllAsync(customerId, optimized, ct);
+        return orderRepository.GetAllAsync(customerId, optimized, ct);
     }
 
     public async Task<OrderDto> GetByIdAsync(long id, CancellationToken ct)
@@ -24,18 +27,18 @@ public sealed class OrderService(IOrderRepository repository) : IOrderService
     public async Task<OrderDto> CreateAsync(CreateOrderRequest request, CancellationToken ct)
     {
         ValidateItems(request.Items);
-        if (request.CustomerId <= 0 || !await repository.CustomerExistsAsync(request.CustomerId, ct))
+        if (request.CustomerId <= 0 || !await orderRepository.CustomerExistsAsync(request.CustomerId, ct))
         {
             throw new InvalidRequestException($"Customer {request.CustomerId} does not exist.");
         }
 
         var order = new Order(request.CustomerId);
-        await repository.ExecuteInTransactionAsync(async token =>
+        await orderRepository.ExecuteInTransactionAsync(async token =>
         {
-            repository.Add(order);
+            orderRepository.Add(order);
             // Intentionally flush the order before validating product existence:
             // demonstrate an actual database rollback.
-            await repository.SaveChangesAsync(token);
+            await orderRepository.SaveChangesAsync(token);
 
             var prices = await GetPricesAsync(request.Items.Select(i => i.ProductId), token);
             foreach (var item in request.Items)
@@ -43,7 +46,7 @@ public sealed class OrderService(IOrderRepository repository) : IOrderService
                 order.AddItem(item.ProductId, item.Quantity, prices[item.ProductId]);
             }
 
-            await repository.SaveChangesAsync(token);
+            await orderRepository.SaveChangesAsync(token);
         }, ct);
 
         return ToDto(order);
@@ -70,7 +73,7 @@ public sealed class OrderService(IOrderRepository repository) : IOrderService
             order.RemoveItem(item.Id);
         }
 
-        repository.RemoveItems(removed);
+        orderRepository.RemoveItems(removed);
 
         foreach (var item in request.Items)
         {
@@ -87,20 +90,20 @@ public sealed class OrderService(IOrderRepository repository) : IOrderService
             }
         }
 
-        await repository.SaveChangesAsync(ct);
+        await orderRepository.SaveChangesAsync(ct);
         return ToDto(order);
     }
 
     public async Task DeleteAsync(long id, CancellationToken ct)
     {
         var order = await FindAsync(id, ct);
-        repository.Remove(order);
-        await repository.SaveChangesAsync(ct);
+        orderRepository.Remove(order);
+        await orderRepository.SaveChangesAsync(ct);
     }
 
     private async Task<Order> FindAsync(long id, CancellationToken ct)
     {
-        return await repository.GetByIdAsync(id, ct)
+        return await orderRepository.GetByIdAsync(id, ct)
             ?? throw new ResourceNotFoundException($"Order {id} was not found.");
     }
 
@@ -135,7 +138,7 @@ public sealed class OrderService(IOrderRepository repository) : IOrderService
             return new Dictionary<long, decimal>();
         }
 
-        var prices = await repository.GetProductPricesAsync(productIds, ct);
+        var prices = await productRepository.GetProductPricesAsync(productIds, ct);
         foreach (var id in productIds)
         {
             if (!prices.ContainsKey(id))
@@ -153,14 +156,12 @@ public sealed class OrderService(IOrderRepository repository) : IOrderService
             order.Id,
             order.CustomerId,
             order.CreatedAt,
-            order.TotalPrice,
             order.OrderItems
-                .Select(i => new OrderItemDto(
-                    i.Id,
-                    i.ProductId,
-                    i.Quantity,
-                    i.UnitPrice,
-                    i.TotalPrice))
+                .Select(item => new OrderItemDto(
+                    item.Id,
+                    item.ProductId,
+                    item.Quantity,
+                    item.UnitPrice))
                 .ToArray());
     }
 }

@@ -27,6 +27,15 @@ public sealed class ProductRepository(AppDbContext context) : IProductRepository
         return context.Products.SingleOrDefaultAsync(p => p.Id == id, ct);
     }
 
+    public async Task<IReadOnlyDictionary<long, decimal>> GetProductPricesAsync(
+        long[] productIds, CancellationToken ct)
+    {
+        return await context.Products
+            .AsNoTracking()
+            .Where(product => productIds.Contains(product.Id))
+            .ToDictionaryAsync(product => product.Id, product => product.Price, ct);
+    }
+
     public Task<bool> CategoryExistsAsync(long id, CancellationToken ct)
     {
         return context.Categories.AnyAsync(c => c.Id == id, ct);
