@@ -8,5 +8,6 @@ public interface IReportRepository
         DateTimeOffset from,
         DateTimeOffset to,
         int top,
+        bool explain,
         CancellationToken ct);
 }

@@ -1,4 +1,5 @@
 using Dapper;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using OnlineStore.Application.Reports;
 using OnlineStore.Application.Reports.Dtos;
@@ -6,12 +7,14 @@ using OnlineStore.Application.Reports.Dtos;
 namespace OnlineStore.Infrastructure.Persistence.Repositories;
 
 public sealed class ReportRepository(
-    NpgsqlDataSource dataSource) : IReportRepository
+    NpgsqlDataSource dataSource,
+    ILogger<ReportRepository> logger) : IReportRepository
 {
     public async Task<IReadOnlyList<TopCustomerDto>> GetTopCustomersAsync(
         DateTimeOffset from,
         DateTimeOffset to,
         int top,
+        bool explain,
         CancellationToken ct)
     {
         const string sql = """
@@ -32,16 +35,31 @@ public sealed class ReportRepository(
 
         await using var connection = await dataSource.OpenConnectionAsync(ct);
 
+        var parameters = new
+        {
+            From = from,
+            To = to,
+            Top = top
+        };
+
+        if (explain)
+        {
+            var explainCommand = new CommandDefinition(
+                "EXPLAIN (ANALYZE, BUFFERS) " + sql,
+                parameters,
+                cancellationToken: ct);
+
+            var plan = await connection.QueryAsync<string>(explainCommand);
+            logger.LogInformation(
+                "Top Customers execution plan:{NewLine}{ExecutionPlan}",
+                Environment.NewLine,
+                string.Join(Environment.NewLine, plan));
+        }
+
         var command = new CommandDefinition(
             sql,
-            new
-            {
-                From = from,
-                To = to,
-                Top = top
-            },
-            cancellationToken: ct
-        );
+            parameters,
+            cancellationToken: ct);
 
         var result = await connection.QueryAsync<TopCustomerDto>(command);
 

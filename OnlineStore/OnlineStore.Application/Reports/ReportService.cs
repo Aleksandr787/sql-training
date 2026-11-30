@@ -9,6 +9,7 @@ public sealed class ReportService(IReportRepository repository) : IReportService
         DateOnly from,
         DateOnly to,
         int top,
+        bool explain,
         CancellationToken ct)
     {
         if (from > to)
@@ -34,6 +35,6 @@ public sealed class ReportService(IReportRepository repository) : IReportService
             to.AddDays(1).ToDateTime(TimeOnly.MinValue),
             TimeSpan.Zero);
 
-        return await repository.GetTopCustomersAsync(fromUtc, toUtc, top, ct);
+        return await repository.GetTopCustomersAsync(fromUtc, toUtc, top, explain, ct);
     }
 }

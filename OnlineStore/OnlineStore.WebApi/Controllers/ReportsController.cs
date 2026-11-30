@@ -15,9 +15,10 @@ public sealed class ReportsController(
         [FromQuery, BindRequired] DateOnly from,
         [FromQuery, BindRequired] DateOnly to,
         CancellationToken ct,
-        [FromQuery] int top = 10)
+        [FromQuery] int top = 10,
+        [FromQuery] bool explain = false)
     {
-        var result = await service.GetTopCustomersAsync(from, to, top, ct);
+        var result = await service.GetTopCustomersAsync(from, to, top, explain, ct);
 
         return Ok(result);
     }

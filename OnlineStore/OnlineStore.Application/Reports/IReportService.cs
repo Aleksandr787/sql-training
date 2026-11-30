@@ -8,5 +8,6 @@ public interface IReportService
         DateOnly from,
         DateOnly to,
         int top,
+        bool explain,
         CancellationToken ct);
 }
