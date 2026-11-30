@@ -1,5 +1,6 @@
 using OnlineStore.Application.Orders;
 using OnlineStore.Application.Products;
+using OnlineStore.Application.Reports;
 using OnlineStore.Infrastructure;
 using OnlineStore.Infrastructure.Persistence;
 using OnlineStore.Infrastructure.Persistence.Seeding;
@@ -11,6 +12,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.Services.AddControllers();
