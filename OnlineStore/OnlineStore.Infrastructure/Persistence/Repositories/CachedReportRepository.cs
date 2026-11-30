@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using OnlineStore.Application.Common.Caching;
 using OnlineStore.Application.Reports;
 using OnlineStore.Application.Reports.Dtos;
@@ -6,7 +7,8 @@ namespace OnlineStore.Infrastructure.Persistence.Repositories;
 
 public sealed class CachedReportRepository(
     IReportRepository inner,
-    ICacheService cache) : IReportRepository
+    ICacheService cache,
+    ILogger<CachedReportRepository> logger) : IReportRepository
 {
     private static readonly TimeSpan CacheExpiration = TimeSpan.FromMinutes(5);
 
@@ -27,8 +29,11 @@ public sealed class CachedReportRepository(
         var cached = await cache.GetAsync<List<TopCustomerDto>>(cacheKey, ct);
         if (cached is not null)
         {
+            logger.LogInformation("Cache HIT: {Key}", cacheKey);
             return cached;
         }
+
+        logger.LogInformation("Cache MISS: {Key}", cacheKey);
 
         var result = await inner.GetTopCustomersAsync(from, to, top, explain, ct);
         await cache.SetAsync(cacheKey, result, CacheExpiration, ct);

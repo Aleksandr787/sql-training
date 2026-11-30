@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using OnlineStore.Application.Common.Caching;
 using OnlineStore.Application.Orders;
@@ -32,7 +33,8 @@ public static class DependencyInjection
         services.AddScoped<ReportRepository>();
         services.AddScoped<IReportRepository>(provider => new CachedReportRepository(
             provider.GetRequiredService<ReportRepository>(),
-            provider.GetRequiredService<ICacheService>()));
+            provider.GetRequiredService<ICacheService>(),
+            provider.GetRequiredService<ILogger<CachedReportRepository>>()));
         services.AddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(redisConnectionString));
         services.AddSingleton<ICacheService, RedisCacheService>();
 
