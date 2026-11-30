@@ -1,4 +1,6 @@
+using System.Globalization;
 using OnlineStore.Application.Common;
+using OnlineStore.Application.Common.Caching;
 using OnlineStore.Application.Orders.Dtos;
 using OnlineStore.Application.Products;
 using OnlineStore.Domain.Entities;
@@ -7,7 +9,8 @@ namespace OnlineStore.Application.Orders;
 
 public sealed class OrderService(
     IOrderRepository orderRepository,
-    IProductRepository productRepository) : IOrderService
+    IProductRepository productRepository,
+    ICacheService cache) : IOrderService
 {
     public Task<IReadOnlyList<OrderDto>> GetAllAsync(long? customerId, bool optimized, CancellationToken ct)
     {
@@ -48,6 +51,8 @@ public sealed class OrderService(
 
             await orderRepository.SaveChangesAsync(token);
         }, ct);
+
+        await InvalidateReportsAsync(order.CreatedAt, ct);
 
         return ToDto(order);
     }
@@ -91,6 +96,8 @@ public sealed class OrderService(
         }
 
         await orderRepository.SaveChangesAsync(ct);
+        await InvalidateReportsAsync(order.CreatedAt, ct);
+
         return ToDto(order);
     }
 
@@ -99,6 +106,33 @@ public sealed class OrderService(
         var order = await FindAsync(id, ct);
         orderRepository.Remove(order);
         await orderRepository.SaveChangesAsync(ct);
+        await InvalidateReportsAsync(order.CreatedAt, ct);
+    }
+
+    private async Task InvalidateReportsAsync(DateTimeOffset createdAt, CancellationToken ct)
+    {
+        var orderDate = DateOnly.FromDateTime(createdAt.UtcDateTime);
+        var keys = await cache.GetKeysAsync("report:top-customers:*", ct);
+
+        foreach (var key in keys)
+        {
+            var parts = key.Split(':');
+            if (parts.Length != 5)
+            {
+                continue;
+            }
+
+            if (!DateOnly.TryParseExact(parts[2], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var from) ||
+                !DateOnly.TryParseExact(parts[3], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var to))
+            {
+                continue;
+            }
+
+            if (orderDate >= from && orderDate <= to)
+            {
+                await cache.RemoveAsync(key, ct);
+            }
+        }
     }
 
     private async Task<Order> FindAsync(long id, CancellationToken ct)

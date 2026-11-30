@@ -27,14 +27,6 @@ public sealed class ReportService(IReportRepository repository) : IReportService
             throw new InvalidRequestException("Top must be between 1 and 300.");
         }
 
-        var fromUtc = new DateTimeOffset(
-            from.ToDateTime(TimeOnly.MinValue),
-            TimeSpan.Zero);
-
-        var toUtc = new DateTimeOffset(
-            to.AddDays(1).ToDateTime(TimeOnly.MinValue),
-            TimeSpan.Zero);
-
-        return await repository.GetTopCustomersAsync(fromUtc, toUtc, top, explain, ct);
+        return await repository.GetTopCustomersAsync(from, to, top, explain, ct);
     }
 }

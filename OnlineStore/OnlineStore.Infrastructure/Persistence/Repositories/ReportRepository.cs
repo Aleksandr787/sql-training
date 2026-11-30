@@ -11,8 +11,8 @@ public sealed class ReportRepository(
     ILogger<ReportRepository> logger) : IReportRepository
 {
     public async Task<IReadOnlyList<TopCustomerDto>> GetTopCustomersAsync(
-        DateTimeOffset from,
-        DateTimeOffset to,
+        DateOnly from,
+        DateOnly to,
         int top,
         bool explain,
         CancellationToken ct)
@@ -27,7 +27,7 @@ public sealed class ReportRepository(
             INNER JOIN orders AS o ON o.customer_id = c.id
             INNER JOIN order_items AS oi ON oi.order_id = o.id
             WHERE o.created_at >= @From
-              AND o.created_at < @To
+              AND o.created_at < @ToExclusive
             GROUP BY c.id
             ORDER BY "TotalRevenue" DESC, c.id
             LIMIT @Top;
@@ -37,8 +37,8 @@ public sealed class ReportRepository(
 
         var parameters = new
         {
-            From = from,
-            To = to,
+            From = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero),
+            ToExclusive = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero),
             Top = top
         };
 

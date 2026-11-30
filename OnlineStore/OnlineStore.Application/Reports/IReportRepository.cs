@@ -5,8 +5,8 @@ namespace OnlineStore.Application.Reports;
 public interface IReportRepository
 {
     Task<IReadOnlyList<TopCustomerDto>> GetTopCustomersAsync(
-        DateTimeOffset from,
-        DateTimeOffset to,
+        DateOnly from,
+        DateOnly to,
         int top,
         bool explain,
         CancellationToken ct);
