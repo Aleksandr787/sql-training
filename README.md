@@ -4,7 +4,7 @@
 
 Понадобятся Docker и .NET SDK `10.0.301` или совместимая версия по `OnlineStore/global.json`.
 
-### 1. Запустите PostgreSQL и Redis
+### 1. PostgreSQL и Redis
 
 Создайте `.env` в корне репозитория рядом с `compose.yaml`:
 
@@ -19,9 +19,9 @@ docker compose up -d
 docker compose ps
 ```
 
-### 2. Настройте подключение
+### 2. Настройки подключения
 
-Добавьте строки подключения в `OnlineStore/OnlineStore.WebApi/appsettings.Development.json`, сохранив остальные настройки. Пароль PostgreSQL должен совпадать с паролем в `.env`.
+Добавить строки подключения в `OnlineStore/OnlineStore.WebApi/appsettings.Development.json`, сохранив остальные настройки. Пароль PostgreSQL должен совпадать с паролем в `.env`.
 
 ```json
 "ConnectionStrings": {
@@ -30,7 +30,7 @@ docker compose ps
 }
 ```
 
-### 3. Соберите и запустите API
+### 3. Миграции и запуск API
 
 Из корня репозитория выполните:
 
@@ -39,14 +39,43 @@ cd OnlineStore
 dotnet tool restore --tool-manifest dotnet-tools.json
 dotnet build
 dotnet ef database update --project OnlineStore.Infrastructure --startup-project OnlineStore.WebApi -- --environment Development
-dotnet run --project OnlineStore.WebApi --launch-profile http
+dotnet run --project OnlineStore.WebApi
 ```
 
 Откройте [Swagger UI](http://localhost:5056/swagger).
 
-## n+1 problem logs before and after:
+## SQL-практика
 
-n + 1 logs: OnlineStore\docs\n-plus-one.log
+- **A0.** [Схема](scripts/schema.sql) и [наполнение базы](scripts/seed.sql). В тестовых данных 1000 клиентов, 200 товаров и 10 000 заказов.
+- **A1.** [Шесть SQL-запросов](scripts/queries.sql#L1).
+- **A2.** [Составной индекс и планы до и после](scripts/queries.sql#L153).
+- **A3.** [Перевод баланса и пример Lost Update](scripts/queries.sql#L220).
+
+В order_item храню цену на момент покупки (`unit_price`), чтобы изменение цены товара не пересчитывало старые заказы.
+
+Для перевода хватило `READ COMMITTED`. Проверка остатка и списание идут в одном `UPDATE`. Если другая транзакция уже меняет баланс, PostgreSQL ждёт и проверяет условие на обновлённой строке.
+
+### Замер составного индекса
+
+Проверил запрос заказов клиента `500` за период с `2025-01-01` по `2026-01-01`. В таблице было 10 000 заказов, запрос в обоих случаях вернул 3 строки.
+
+| План | Execution Time | Buffers: shared hit |
+| --- | ---: | ---: |
+| До индекса (`Seq Scan`) | 0,561 мс | 64 |
+| После индекса (`Bitmap Index Scan` + `Bitmap Heap Scan`) | 0,091 мс | 5 |
+
+В индексе `(customer_id, created_at)` поставил клиента первым, потому что ищу по конкретному ID. Второе поле ограничивает поиск по датам внутри заказов этого клиента. [Запрос и планы](scripts/queries.sql#L155)
+
+## N+1 в списке заказов
+
+Вызвал оба варианта для клиента `777` и посчитал `Executed DbCommand` в логе.
+
+| Запрос | SQL-команд |
+| --- | ---: |
+| `GET /api/orders?customerId=777&optimized=false` | 15 (1 запрос заказов + 14 запросов позиций) |
+| `GET /api/orders?customerId=777&optimized=true` | 1 (проекция заказов, позиций и названий товаров) |
+
+Оба варианта запроса лежат в [OrderRepository.cs](OnlineStore/OnlineStore.Infrastructure/Persistence/Repositories/OrderRepository.cs#L10).
 
 ---
 
@@ -113,28 +142,28 @@ SQL-команда и значения параметров передаются
 
 `GET /api/reports/top-customers?from=2026-01-01&to=2026-11-30&top=25` возвращает до 25 клиентов по выручке за период. Параметр `top` принимает значения от 1 до 300, по умолчанию 10. Обе даты включены, границы дней определяются в UTC. Выручка считается по количеству и цене за единицу, сохранённым в позициях заказа.
 
-Параметр `explain=true`. Запрос выполняется дважды: для `EXPLAIN (ANALYZE, BUFFERS)` и для ответа API.
+С `explain=true` отчёт идёт напрямую в PostgreSQL. Один запуск нужен для `EXPLAIN (ANALYZE, BUFFERS)`, второй возвращает данные для ответа API.
 
-Отчёт использует Redis Cache-Aside с TTL 5 минут. Ключ включает обе даты и `top`.
-Инвалидация: После успешного создания, обновления или удаления заказа приложение через `SCAN` находит ключи отчётов и удаляет те, в чей период попадает дата создания заказа по UTC, включая обе границы и все значения `top`.
-Запросы с `explain=true` обращаются к PostgreSQL напрямую.
+Готовый отчёт хранится в Redis 5 минут. В ключ входят обе даты и `top`. После создания, изменения или удаления заказа через `SCAN` удаляю отчёты, в период которых попадает дата создания заказа по UTC. Удаляются все варианты `top` для этого периода.
 
-При ошибке Redis приложение пишет `Warning`: отчёт можно получить из PostgreSQL, а сохранённый заказ засчитывается как успешная операция. При сбое инвалидации или параллельном заполнении кэша результат может оставаться устаревшим до истечения TTL.
+При сбое Redis отчёт читается из PostgreSQL. Если заказ уже сохранился, ошибка очистки кэша пишется в лог как `Warning`. При сбое очистки или параллельной записи в кэш старый отчёт может оставаться доступным до истечения TTL.
 
-# Ответы на вопросы + самопроверка:
+## Ответы на вопросы и самопроверка
 
-Dapper: Для отчёта я выбрал Dapper, поскольку запрос содержит несколько JOIN, агрегацию, группировку и сортировку. Dapper позволяет напрямую контролировать SQL, упрощает анализ и оптимизацию запроса, а также преобразует результат в DTO с минимальными накладными расходами. EF Core при этом используется для CRUD-операций и работы с доменными сущностями.
+Для отчёта выбрал Dapper, потому что хотел сам написать SQL с `JOIN`, группировкой и сортировкой и посмотреть план именно этого запроса. Dapper сразу читает результат в DTO. Для CRUD использую EF Core.
 
-Invalidation: Я реализовал выборочную инвалидацию кэша совместно с TTL в 5 минут. Однако, если для аналитического отчёта допустима задержка актуализации данных до 5 минут, я бы предпочёл использовать только TTL, чтобы избежать дополнительной нагрузки на Redis при сканировании и удалении ключей.
+Если данные отчёта могут отставать на 5 минут, я бы оставил один TTL. Тогда при каждом изменении заказа не пришлось бы сканировать ключи Redis.
 
-Dapper-отчёт при повторном вызове берётся из Redis (видно по времени ответа / логу «cache hit»):
+При повторе запроса с теми же параметрами в логе видно `Cache HIT`.
 
+```text
 info: OnlineStore.Infrastructure.Persistence.Repositories.CachedReportRepository[0]
       Cache MISS: report:top-customers:2024-01-01:2026-01-01:99
 info: OnlineStore.Infrastructure.Persistence.Repositories.CachedReportRepository[0]
       Cache HIT: report:top-customers:2024-01-01:2026-01-01:99
-info: OnlineStore.Infrastructure.Persistence.Repositories.CachedReportRepository[0]
-      Cache MISS: report:top-customers:2024-01-01:2026-01-01:100
-info: OnlineStore.Infrastructure.Persistence.Repositories.CachedReportRepository[0]
-      Cache HIT: report:top-customers:2024-01-01:2026-01-01:100
+```
+
+### Проверка отката заказа
+
+Для проверки нужно отправить `POST /api/orders` с существующим `customerId` и положительным `productId`, которого нет в базе. В [OrderService.cs](OnlineStore/OnlineStore.Application/Orders/OrderService.cs#L39) заголовок заказа намеренно сохраняется в транзакции до проверки товаров. Ожидаю HTTP 400 и откат транзакции. Число заказов клиента после запроса остаётся прежним.
 
