@@ -10,7 +10,8 @@ namespace OnlineStore.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            var sql = File.ReadAllText("seed.sql");
+            var path = Path.Combine(AppContext.BaseDirectory, "Persistence", "Seeding", "seed.sql");
+            var sql = File.ReadAllText(path);
 
             migrationBuilder.Sql(sql);
         }
